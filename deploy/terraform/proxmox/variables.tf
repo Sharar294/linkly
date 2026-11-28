@@ -25,7 +25,7 @@ variable "vm_user" {
 variable "ssh_public_key_path" {
   description = "Public key installed for vm_user."
   type        = string
-  default     = "~/.ssh/id_ed25519.pub"
+  default     = "~/.ssh/id_ed25519_lab.pub"
 }
 
 variable "vms" {

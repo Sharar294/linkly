@@ -6,8 +6,9 @@ resource "proxmox_virtual_environment_vm" "vm" {
   pool_id   = var.pool_id
   tags      = ["linkly", "terraform"]
 
-  on_boot = true
-  started = true
+  on_boot       = true
+  started       = true
+  scsi_hardware = "virtio-scsi-single"
 
   # Full clone: the VM gets its own disk and doesn't depend on the template.
   clone {
@@ -43,6 +44,7 @@ resource "proxmox_virtual_environment_vm" "vm" {
     size         = each.value.disk_gb
     iothread     = true
     discard      = "on"
+    ssd          = true
   }
 
   network_device {

@@ -1,6 +1,6 @@
 # Lab inventory
  
-Last updated: 2026-11-26
+Last updated: 2026-11-28
  
 Two Dell PowerEdge R715 hosts at a remote site, joined as the Proxmox cluster `HomeCluster`. Access is only through Tailscale.
  
@@ -173,8 +173,8 @@ All Linkly VMs are created by Terraform (`deploy/terraform/proxmox/`) as full cl
  
 | VM | Gate | Host | Template | vCPU | RAM | Disk | Storage | IP | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| jenkins-controller | G0 | pve | 9000 | 2 | 4 GB | 40 GB | vm-storage | .150 | Terraform written, not applied |
-| jenkins-agent | G0 | pve2 | 9001 | 6 | 12 GB | 100 GB | local-zfs | .151 | Terraform written, not applied |
+| jenkins-controller | G0 | pve | 9000 | 2 | 4 GB | 40 GB | vm-storage | .150 | Created (VM 108) |
+| jenkins-agent | G0 | pve2 | 9001 | 6 | 12 GB | 100 GB | local-zfs | .151 | Created (VM 109) |
 | k3s-server-1 | G5 | pve | 9000 | 2 | 4 GB | 40 GB | vm-storage | .155 | Planned |
 | k3s-server-2 | G5 | pve | 9000 | 2 | 4 GB | 40 GB | vm-storage | .156 | Planned |
 | k3s-server-3 | G5 | pve2 | 9001 | 2 | 4 GB | 40 GB | local-zfs | .157 | Planned |
@@ -189,23 +189,42 @@ The Postgres primary and two of the three etcd members sit on pve (faster CPU, T
 ### SSH to the hosts
  
 - Hosts are reached over Tailscale by their MagicDNS names: `ssh pve`, `ssh pve2`.
-- Login uses the personal key `~/.ssh/id_ed25519` (comment `sharar294@gmail.com`). Password login for root still works as a fallback.
+- Login uses the dedicated lab key `~/.ssh/id_ed25519_lab` (comment `linkly-lab`, passphrase-protected, stored in the macOS Keychain). It is used only for this lab. Password login for root still works as a fallback.
 - root's `authorized_keys` is shared across the cluster (`/etc/pve/priv/authorized_keys`), so a key added on one host works on both.
 - `~/.ssh/config` on the Mac:
 ```
 Host pve pve2
     User root
-    IdentityFile ~/.ssh/id_ed25519
+    IdentityFile ~/.ssh/id_ed25519_lab
+    IdentitiesOnly yes
+    AddKeysToAgent yes
+    UseKeychain yes
+ 
+Host jenkins-controller
+    HostName 192.168.0.150
+    User satad
+    ProxyJump pve
+    IdentityFile ~/.ssh/id_ed25519_lab
+    IdentitiesOnly yes
+ 
+Host jenkins-agent
+    HostName 192.168.0.151
+    User satad
+    ProxyJump pve2
+    IdentityFile ~/.ssh/id_ed25519_lab
     IdentitiesOnly yes
 ```
  
 ### SSH to VMs
  
-Both tailscale-gateway VMs are stopped, so the Mac can't reach the 192.168.0.x network directly. Jump through the VM's host:
+Both tailscale-gateway VMs are stopped, so the Mac can't reach the 192.168.0.x network directly. SSH jumps through the VM's host (configured above):
  
 ```bash
-ssh -J root@pve satad@192.168.0.150
+ssh jenkins-controller
+ssh jenkins-agent
 ```
+ 
+Every Linkly VM gets the user `satad` with the lab key, set by cloud-init from `ssh_public_key_path` in `deploy/terraform/proxmox/variables.tf`. After a VM is rebuilt, remove its old host key with `ssh-keygen -R <ip>` before connecting.
  
 ### Router admin page
  
@@ -298,6 +317,11 @@ Kept here so the hosts can be rebuilt or audited. Proxmox keeps no record of the
 - Created role `LinklyTerraform`.
 - Created user `terraform@pve` and API token `terraform@pve!linkly` (privilege separation off).
 - Added ACLs for `terraform@pve`: PVEAuditor on `/`; LinklyTerraform on `/pool/linkly`, `/vms/9000`, `/vms/9001`, `/storage/vm-storage`, `/storage/local-zfs` and `/sdn/zones/localnetwork`.
+### 2026-11-28: cluster and VMs
+ 
+- Created VMs **108** (`jenkins-controller`, pve, `vm-storage`, 192.168.0.150) and **109** (`jenkins-agent`, pve2, `local-zfs`, 192.168.0.151) with Terraform, as full clones of templates 9000 and 9001 in pool `linkly`. Checked: cloud-init finished, root filesystems grown to 38 GB and 96 GB, static IPs, internet access. Terraform drift check clean.
+- Switched lab SSH access to the new key `~/.ssh/id_ed25519_lab`: added it to root's shared `authorized_keys`, removed the previous personal key, and rebuilt VMs 108 and 109 so they trust only the new key. Verified the previous key is rejected by pve, pve2 and both VMs.
+- Deleted `/root/mac.pub` on pve and pve2.
 ### 2026-11-26: router (192.168.0.1)
  
 - DHCP pool changed from .3–.253 to .11–.149 (see IP plan; TODO: confirm saved).
@@ -307,7 +331,6 @@ Kept here so the hosts can be rebuilt or audited. Proxmox keeps no record of the
 Safe to delete once both templates are confirmed working:
  
 - `/root/noble-server-cloudimg-amd64.img` and `/root/SHA256SUMS` on pve, and the image on pve2 (keep them if you expect to rebuild the templates soon)
-- `/root/mac.pub` on both hosts
 - `/root/authorized_keys.bak` on pve
 To verify no test VMs are left behind, run `qm list` on both hosts: 998 and 999 should not appear.
  

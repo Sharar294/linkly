@@ -221,3 +221,16 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Terraform
+# Provider plugins (downloaded by terraform init)
+.terraform/
+
+# State contains infrastructure details; it moves to S3 later and must never be committed
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+
+# Keep .terraform.lock.hcl committed: it pins exact provider versions
+
